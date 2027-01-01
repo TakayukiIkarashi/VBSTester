@@ -1,207 +1,81 @@
-# VBS Tester Ver.1.0.１
+# VBS Tester Ver.1.0.1
 
-## 概要
-このスクリプトは、VBScriptの自動単体テストを行うためのVBScriptです。  
-テストしたいVBScriptモジュールのテストケースを作成し、VbsTester.vbsと同一ディレクトリに格納したら、VbsTester.vbsを実行します。  
-テスト結果は、Microsoft Outlookにて、指定のアドレスにメール送信します。
+VBScript の単体テストを自動で流すための VBScript です。テストケースを `.inc` ファイルに書いて `VbsTester.vbs` を実行すると、結果を Microsoft Outlook で指定のアドレスにメール送信します。
+
+<p align="center">
+<a href="docs/img/cover.png"><img src="docs/img/cover.png" alt="VBS Tester の表紙。テスト結果の OK と NG の一覧" width="100%"></a>
+</p>
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="docs/img/flow.png"><img src="docs/img/flow.png" alt="テストケースを読み、対象の VBScript を実行し、ログをメールで送る流れの図" width="100%"></a><br>
+<b>流れ</b><br>同じフォルダのすべての <code>.inc</code> を順に実行します。
+</td>
+<td width="50%" valign="top">
+<a href="docs/img/result.png"><img src="docs/img/result.png" alt="サンプルを実行してできた VbsTester.log の中身" width="100%"></a><br>
+<b>結果</b><br>テストケースごとに OK か NG を出します。
+</td>
+</tr>
+</table>
 
 ## 使い方
-まずは、Address.iniをテキストエディタで開きます。  
-このファイルには、テスト結果を送信したいメールアドレスを登録します。  
-登録は、つぎのようにメールアドレスを1行ずつ入力します。  
-  
-  mail_address1@gmail.com  
-  mail_address2@gmail.com  
-  mail_address3@gmail.com  
-  
-VbsTester.vbsは、Microsoft Outlookによるメール送信機能を持っています。  
-もし、この機能が不要であれば、VbsTester.vbsを修正する必要があります。  
-網がけされている部分を、削除もしくはコメントアウトしてください。  
 
+1. [`Address.ini`](Address.ini) をテキストエディタで開き、テスト結果を送りたいメールアドレスを1行に1つずつ書きます。
 
-    Option Explicit
+       mail_address1@example.com
+       mail_address2@example.com
+       mail_address3@example.com
 
-    Const VBS_TESTER_LOG_NAME = ".\VbsTester.log"
-    Const VBS_TESTER_ADR_NAME = ".\Address.ini"
+2. テストケース（`.inc` ファイル）を [`VbsTester.vbs`](VbsTester.vbs) と同じフォルダに置きます。
+3. そのフォルダで `VbsTester.vbs` を実行します。
 
-    Dim vt
-    Set vt = New VbsTester
-    vt.Test()
-    Set vt = Nothing
+### メールを送らずに使う
 
-    Class VbsTester
-        Private fso
+`VbsTester.vbs` の `Test()` の中にある次の2行を、行の先頭に `'` を付けて止めます。
 
-        Private Sub Class_Initialize()
-            Set fso = CreateObject("Scripting.FileSystemObject")
-        End Sub
+    Call SendLog()
+    Call DeleteLog()
 
-        Private Sub Class_Terminate()
-            Set fso = Nothing
-        End Sub
+この2行を止めると、`VbsTester.vbs` と同じフォルダに `VbsTester.log` というテキストファイルで結果が残ります。
 
-        Public Sub Test()
-            Call CreateLog()
-            Dim dirObj
-            Set dirObj = fso.GetFolder(".")
-            Dim fileObj
-            For Each fileObj In dirObj.Files
-                Call TestMethod(fileObj.Name)
-            Next
-            Set fileObj = Nothing
-            Set dirObj = Nothing
-            Call SendLog()
-            Call DeleteLog()
-        End Sub
+## テストケースの書き方
 
-        Private Sub TestMethod(ByVal fileName)
-            If Not (LCase(Right(fileName, 4)) = ".inc") Then
-                Exit Sub
-            End If
-            Execute Include(fileName)
-            Dim tt
-            Set tt = New Tester
-            Call tt.ExecuteTest()
-            Call WriteText(tt.Log)
-            Set tt = Nothing
-        End Sub
+サンプルは [`TestSample1.inc`](TestSample1.inc) と [`TestSample2.inc`](TestSample2.inc) です。テストケースは、`Tester` クラスの `ExecuteTest` メソッドに書きます。
 
-        Private Function Include(ByVal fileName)
-            Include = fso.OpenTextFile(fileName, 1, False).ReadAll()
-        End Function
+`ExecuteTest` メソッド内の1行目で、テストしたい VBS モジュールを指定します。
 
-        Private Function ReadText(ByVal filePath)
-            ReadText = ""
-            Dim fileStream
-            Set fileStream = fso.OpenTextFile(filePath, 1, False)
-            Dim buf
-            buf = fileStream.ReadAll
-            If (CStr(buf) = "") Then
-                buf = ""
-            End If
-            Set fileStream = Nothing
-            ReadText = buf
-        End Function
+    Execute Include("VBSモジュールのパス")
 
-        Private Sub WriteText(ByVal value)
-            Dim fileStream
-            Set fileStream = fso.OpenTextFile(VBS_TESTER_LOG_NAME, 8, False)
-            fileStream.WriteLine value
-            Set fileStream = Nothing
-        End Sub
+次に、VBS モジュール内のメソッドのテストケースを `Test` メソッドで書きます。
 
-        Private Sub CreateLog()
-            Dim ts
-            Set ts = fso.CreateTextFile(VBS_TESTER_LOG_NAME)
-            ts.Close
-            Set ts = Nothing
-        End Sub
+    Call Test(テストケース, テストケース名)
 
-        Private Sub SendLog()
-            Dim olApp
-            Set olApp = CreateObject("Outlook.Application")
-            Dim myItem
-            Set myItem = olApp.CreateItem(0)
-            Set olApp = Nothing
-            myItem.To = Replace(ReadText(VBS_TESTER_ADR_NAME), vbCrLf, ";")
-            myItem.Subject = "From VbsTester"
-            myItem.Body = ReadText(VBS_TESTER_LOG_NAME)
-            myItem.Send
-        End Sub
+`Test` メソッドは、テストケースが真となるように書きます。サンプルの [`sample_source/Sample1.vbs`](sample_source/Sample1.vbs) には、2つの値を加算する `Calc1` というメソッドがあります。
 
-        Private Sub DeleteLog()
-            Dim fileObj
-            Set fileObj = fso.GetFile(VBS_TESTER_LOG_NAME)
-            fileObj.Delete
-            Set fileObj = Nothing
-        End Sub
-    End Class
+    Call Test(Calc1(1, 2) = 3, "Calc1")
+    Call Test(Calc1(3, 4) = 7, "Calc1")
+    Call Test(Calc1(5, 6) = 7, "Calc1")
 
-この修正を行うと、VbsTester.vbsと同じディレクトリに、VbsTester.logというテキストファイルでテスト結果を出力します。  
-次に、テストケースを作成します。  
-テストケースは、拡張子”.inc”ファイルです。  
+1行目は「１＋２＝３」で真、2行目も「３＋４＝７」で真ですが、3行目は「５＋６＝７」となっているので偽です。
+（テストケースが正しいのなら、`Calc1` メソッドは「１＋２＝３」「３＋４＝７」「５＋６＝７」となるメソッドでなくてはなりません。）
 
-    Option Explicit
+`VbsTester.vbs` と同じフォルダにある `.inc` ファイルのテストケースすべてが対象です。このサンプルでは `TestSample1.inc` と `TestSample2.inc` の2つです。
 
-    Class Tester
-        Private mLog
-        Private Sub Class_Initialize()
-            mLog = ""
-        End Sub
-        Public Property Get Log()
-            log = mLog
-        End Property
-        Private Property Let Log(ByVal sLog)
-            mLog = sLog
-        End Property
-        Private Function Include(ByVal fileName)
-            Dim fso
-            Set fso = CreateObject("Scripting.FileSystemObject")
-            Include = fso.OpenTextFile(fileName, 1, False).ReadAll()
-            Set fso = Nothing
-        End Function
-        Private Sub Test(ByVal bIdn, ByVal msg)
-            Dim sLog
-            If (bIdn) Then
-                sLog = msg & " ---> OK"
-            Else
-                sLog = msg & " ---> NG"
-            End If
-            If Not (Log = "") Then
-                Log = Log & vbCrLf
-            End If
-            Log = Log & sLog
-        End Sub
-
-        '************************************************************
-        ' Test Pattern
-        '************************************************************
-        Public Sub ExecuteTest()
-            Execute Include(".\sample_source\Sample1.vbs")
-
-            '+++ Calc1 +++
-            Call Test(Calc1(1, 2) = 3, "Calc1")
-            Call Test(Calc1(3, 4) = 7, "Calc1")
-            Call Test(Calc1(5, 6) = 7, "Calc1")
-        End Sub
-    End Class
-
-ExecuteTestメソッドないの1行目で、テストしたいVBSモジュールを指定します。
-
-    Execute Include(Extension)
-
-    Extension: 「VBSモジュールのパス」
-
-次に、VBSモジュールないのメソッドのテストケースを記述します。  
-テストケースは、Testメソッドで記述します。  
-Testメソッドは、次のように指定します。  
-
-    Test(TestCase, TestCaseName)
-
-    TestCase:テストケース
-    TestCaseName:テストケース名
-
-Testメソッドは、パラメータに指定されたテストケースが真となるように記述します。  
-このサンプルをみると、sample_sourceフォルダにSample1.vbsというVBSがあります。このVBSには、Calc1というメソッドがあります。Calc1は、パラメータに指定された2つの値を加算します。  
-ExecuteTestメソッドないのテストケースでは、  
-
-        Call Test(Calc1(1, 2) = 3, "Calc1")
-        Call Test(Calc1(3, 4) = 7, "Calc1")
-        Call Test(Calc1(5, 6) = 7, "Calc1")
-
-となっていますので、1行目は「１＋２＝３」で真、２行目も「３＋４＝７」で真ですが、３行目は「５＋６＝７」となっていますので、偽です。  
-（テストケースが正しいのなら、Calc1メソッドは、「１＋２＝３」「３＋４＝７」「５＋６＝７」となるメソッドでなくてはならない!!）  
-また、VbsTester.vbsと同じディレクトリにある、拡張子”.inc”ファイルに記述されているテストケースすべてが、テストの対象となります。  
-このサンプルでは、「TestSample1.inc」と「TesSample2.inc」がテストファイルです。  
-このテストファイルに記述されているテストケースが、VbsTester.vbsの実行によってテストされます。  
-テスト結果は、Microsoft Outlookにてメールで指定のアドレスに送信されます。  
+## 結果の例
 
     件名: From VbsTester
     本文:
-    Calc1 ---> OK 
-    Calc1 ---> OK 
-    Calc1 ---> NG 
-    Calc2 ---> OK 
-    Calc2 ---> OK 
+    Calc1 ---> OK
+    Calc1 ---> OK
+    Calc1 ---> NG
+    Calc2 ---> OK
+    Calc2 ---> OK
     Calc2 ---> NG
 
+## 要るもの
+
+- Windows（Windows Script Host）
+- メールで送るときは Microsoft Outlook
+
+<sub>結果の画像は、メールを送る2行を止めた写しを `cscript` で実行してできたログの中身を表示したものです。画像を押すと大きく見られます。</sub>
